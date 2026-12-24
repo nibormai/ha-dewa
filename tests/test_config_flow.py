@@ -1,9 +1,11 @@
 """Setting up an account."""
 
+import threading
 from unittest.mock import patch
 
 import pytest
 
+from custom_components.dewa import api
 from custom_components.dewa.api import DewaError
 from custom_components.dewa.config_flow import create_client
 
@@ -75,3 +77,18 @@ async def test_password_only_goes_to_dewa(hass, dewa):
     with pytest.raises(DewaError):
         await create_client(hass, "someone", "right").async_login()
     assert dewa.logins == 0
+
+
+async def test_pages_are_parsed_outside_the_event_loop(hass, dewa, monkeypatch):
+    """Parsing whole pages in the event loop would hold up Home Assistant."""
+    threads = []
+    original = api._parse
+
+    def parse(html):
+        threads.append(threading.get_ident())
+        return original(html)
+
+    monkeypatch.setattr(api, "_parse", parse)
+    await create_client(hass, "someone", "right").async_login()
+    assert len(threads) == 3
+    assert threading.get_ident() not in threads
