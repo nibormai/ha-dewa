@@ -25,6 +25,12 @@
       "reauth_successful": "The new password works."
     }
   },
+  "issues": {
+    "missing_data": {
+      "title": "DEWA: no new data",
+      "description": "No new data could be read for DEWA account {account}. Last day with data: {last_day}.\n\nThe integration tries again every 2 hours, and this message disappears as soon as data arrives. First check whether you can sign in on the DEWA website and see your daily consumption there. If that works, DEWA may have changed its website: look for an update of this integration or report the problem."
+    }
+  },
   "entity": {
     "sensor": {
       "electricity_yesterday": {"name": "Electricity yesterday"},
