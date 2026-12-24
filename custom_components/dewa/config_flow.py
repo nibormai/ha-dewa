@@ -21,6 +21,8 @@ from . import create_client
 from .api import DewaAccount, DewaAuthError, DewaError
 from .const import CONF_ACCOUNT, CONF_PREMISE, DOMAIN
 
+# Home Assistant does not allow addresses in translated texts.
+_WEBSITE = "www.dewa.gov.ae"
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
@@ -71,6 +73,7 @@ class DewaConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 {CONF_USERNAME: (user_input or {}).get(CONF_USERNAME)},
             ),
+            description_placeholders={"website": _WEBSITE},
             errors=errors,
         )
 
@@ -133,6 +136,9 @@ class DewaConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): _PASSWORD}),
-            description_placeholders={"username": entry.data[CONF_USERNAME]},
+            description_placeholders={
+                "username": entry.data[CONF_USERNAME],
+                "website": _WEBSITE,
+            },
             errors=errors,
         )

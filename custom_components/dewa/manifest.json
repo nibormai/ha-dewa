@@ -1,6 +1,7 @@
 {
   "domain": "dewa",
   "name": "DEWA (unofficial)",
+  "categories": ["energy", "water"],
   "codeowners": ["@nibormai"],
   "config_flow": true,
   "dependencies": ["recorder"],
