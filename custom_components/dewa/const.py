@@ -1,0 +1,24 @@
+"""Constants for the unofficial DEWA integration."""
+
+from datetime import timedelta, timezone
+
+DOMAIN = "dewa"
+
+CONF_ACCOUNT = "account"
+CONF_PREMISE = "premise"
+
+ELECTRICITY = "electricity"
+WATER = "water"
+UTILITIES = (ELECTRICITY, WATER)
+
+# DEWA days are Dubai days, whatever time zone Home Assistant uses.
+# The UAE has no daylight saving time, so a fixed offset is correct.
+DUBAI = timezone(timedelta(hours=4), "Asia/Dubai")
+
+# Daily fetch at 06:00 plus a fixed per-installation offset of 0-29 minutes.
+FETCH_HOUR = 6
+FETCH_SPREAD_MINUTES = 30
+# Wait between attempts when DEWA fails or yesterday is not published yet.
+RETRY_INTERVAL = timedelta(hours=2)
+# How far back the first run goes (never before the move-in date).
+BACKFILL_MONTHS = 12

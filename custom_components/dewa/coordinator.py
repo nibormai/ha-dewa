@@ -1,0 +1,273 @@
+"""Daily fetch, local storage and statistics for DEWA consumption."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import zlib
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+from homeassistant.components.recorder.models import (
+    StatisticData,
+    StatisticMeanType,
+    StatisticMetaData,
+)
+from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfEnergy, UnitOfVolume
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import DewaAuthError, DewaClient, DewaError
+from .const import (
+    BACKFILL_MONTHS,
+    CONF_ACCOUNT,
+    CONF_PREMISE,
+    DOMAIN,
+    DUBAI,
+    ELECTRICITY,
+    FETCH_HOUR,
+    FETCH_SPREAD_MINUTES,
+    RETRY_INTERVAL,
+    UTILITIES,
+)
+
+_LOGGER = logging.getLogger(__name__)
+_REQUEST_PAUSE = 0.5
+
+type DewaConfigEntry = ConfigEntry[DewaCoordinator]
+
+
+@dataclass
+class DewaData:
+    """All stored daily values, and the day the sensors describe."""
+
+    day: date
+    utilities: tuple[str, ...]
+    daily: dict[str, dict[date, float]] = field(default_factory=dict)
+
+    def yesterday(self, utility: str) -> float | None:
+        """Return the consumption of the described day."""
+        return self.daily.get(utility, {}).get(self.day)
+
+    def month(self, utility: str) -> float | None:
+        """Return the consumption of the month the described day is in."""
+        return self._sum(utility, self.day.year, self.day.month)
+
+    def last_month(self, utility: str) -> float | None:
+        """Return the consumption of the month before that."""
+        previous = self.day.replace(day=1) - timedelta(days=1)
+        return self._sum(utility, previous.year, previous.month)
+
+    def total(self, utility: str) -> float | None:
+        """Return the consumption of all stored days."""
+        values = self.daily.get(utility)
+        return round(sum(values.values()), 3) if values else None
+
+    def last_day(self) -> date | None:
+        """Return the newest day that every utility has a value for."""
+        newest = [max(self.daily[u]) for u in self.utilities if self.daily.get(u)]
+        return min(newest) if len(newest) == len(self.utilities) else None
+
+    def complete(self) -> bool:
+        """Return whether every utility has a value for the described day."""
+        return all(self.yesterday(u) is not None for u in self.utilities)
+
+    def _sum(self, utility: str, year: int, month: int) -> float | None:
+        values = [
+            value
+            for day, value in self.daily.get(utility, {}).items()
+            if (day.year, day.month) == (year, month)
+        ]
+        return round(sum(values), 3) if values else None
+
+
+class DewaCoordinator(DataUpdateCoordinator[DewaData]):
+    """Fetch once a day and keep every daily value locally."""
+
+    config_entry: DewaConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: DewaConfigEntry, client: DewaClient
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=RETRY_INTERVAL,
+        )
+        self.account: str = entry.data[CONF_ACCOUNT]
+        self._premise: str = entry.data[CONF_PREMISE]
+        self._client = client
+        self._store: Store[dict] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self._minute = zlib.crc32(entry.entry_id.encode()) % FETCH_SPREAD_MINUTES
+        self._utilities: tuple[str, ...] = UTILITIES
+        self._move_in: date | None = None
+        self._daily: dict[str, dict[date, float]] = {u: {} for u in UTILITIES}
+        self._start_from_store = False
+
+    async def async_load(self) -> None:
+        """Load the values stored by earlier runs."""
+        if not (stored := await self._store.async_load()):
+            return
+        self._utilities = tuple(stored["utilities"])
+        self._move_in = (
+            date.fromisoformat(stored["move_in"]) if stored["move_in"] else None
+        )
+        for utility, values in stored["daily"].items():
+            self._daily[utility] = {
+                date.fromisoformat(day): value for day, value in values.items()
+            }
+        self._start_from_store = True
+
+    async def _async_update_data(self) -> DewaData:
+        yesterday = _yesterday()
+        if self._start_from_store:
+            # A restart of Home Assistant must not cause another login.
+            self._start_from_store = False
+            data = self._data(yesterday)
+            if data.complete():
+                self._plan_next(complete=True)
+                return data
+
+        self._plan_next(complete=False)
+        try:
+            await self._async_fetch(yesterday)
+        except DewaAuthError as err:
+            # Stops all further attempts until the user enters a new password,
+            # so a wrong password cannot lock the DEWA account.
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except DewaError as err:
+            if self.data is None:
+                # Failing here during startup would make Home Assistant repeat
+                # the setup, and with it the login, every minute or so.
+                _LOGGER.warning("DEWA fetch failed, next try later: %s", err)
+                return self._data(yesterday)
+            raise UpdateFailed(str(err)) from err
+
+        await self._store.async_save(
+            {
+                "utilities": list(self._utilities),
+                "move_in": self._move_in.isoformat() if self._move_in else None,
+                "daily": {
+                    utility: {day.isoformat(): v for day, v in sorted(values.items())}
+                    for utility, values in self._daily.items()
+                },
+            }
+        )
+        self._write_statistics()
+        data = self._data(yesterday)
+        self._plan_next(complete=data.complete())
+        return data
+
+    def _data(self, yesterday: date) -> DewaData:
+        return DewaData(
+            yesterday, self._utilities, {u: dict(v) for u, v in self._daily.items()}
+        )
+
+    async def _async_fetch(self, yesterday: date) -> None:
+        await self._client.async_login()
+        info = await self._client.async_meter_info(self.account)
+        if info.utilities:
+            self._utilities = info.utilities
+        # DEWA returns the values of the premise, including those of earlier
+        # tenants. Nothing from before the move-in date may be kept.
+        self._move_in = info.move_in or self._move_in
+        earliest = self._move_in or yesterday
+
+        for utility in self._utilities:
+            for year, month in self._months(utility, earliest, yesterday):
+                try:
+                    values = await self._client.async_month(
+                        self._premise, utility, year, month
+                    )
+                except DewaError:
+                    if (year, month) == (yesterday.year, yesterday.month):
+                        raise
+                    _LOGGER.debug("No %s data for %s-%02d", utility, year, month)
+                    continue
+                self._daily[utility].update(
+                    {
+                        day: value
+                        for day, value in values.items()
+                        if earliest <= day <= yesterday
+                    }
+                )
+                await asyncio.sleep(_REQUEST_PAUSE)
+
+    def _months(
+        self, utility: str, earliest: date, yesterday: date
+    ) -> list[tuple[int, int]]:
+        """Return the months to read, newest first.
+
+        Always the current month and, so that late values and corrections are
+        picked up, the month before. After a longer outage or on the first run,
+        everything since the last stored day.
+        """
+        known = self._daily[utility]
+        start = max(known) if known else earliest
+        start = min(start, yesterday.replace(day=1) - timedelta(days=1))
+        start = max(start, earliest)
+        months = []
+        year, month = yesterday.year, yesterday.month
+        while (year, month) >= (start.year, start.month):
+            months.append((year, month))
+            year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+        return months[:BACKFILL_MONTHS]
+
+    def _plan_next(self, *, complete: bool) -> None:
+        """Wait until tomorrow morning, or retry sooner if values are missing."""
+        now = dt_util.utcnow().astimezone(DUBAI)
+        target = now.replace(
+            hour=FETCH_HOUR, minute=self._minute, second=0, microsecond=0
+        )
+        if target <= now:
+            target += timedelta(days=1)
+        wait = target - now
+        self.update_interval = wait if complete else min(wait, RETRY_INTERVAL)
+
+    def _write_statistics(self) -> None:
+        """Book each value on the day it was used, for the energy dashboard."""
+        for utility in self._utilities:
+            total = 0.0
+            rows: list[StatisticData] = []
+            for day, value in sorted(self._daily[utility].items()):
+                total += value
+                rows.append(
+                    StatisticData(
+                        start=datetime(day.year, day.month, day.day, tzinfo=DUBAI),
+                        state=value,
+                        sum=round(total, 3),
+                    )
+                )
+            if not rows:
+                continue
+            electricity = utility == ELECTRICITY
+            async_add_external_statistics(
+                self.hass,
+                StatisticMetaData(
+                    mean_type=StatisticMeanType.NONE,
+                    has_sum=True,
+                    name=f"DEWA {utility} {self.account}",
+                    source=DOMAIN,
+                    statistic_id=f"{DOMAIN}:{utility}_{self.account}",
+                    unit_class="energy" if electricity else "volume",
+                    unit_of_measurement=(
+                        UnitOfEnergy.KILO_WATT_HOUR
+                        if electricity
+                        else UnitOfVolume.CUBIC_METERS
+                    ),
+                ),
+                rows,
+            )
+
+
+def _yesterday() -> date:
+    return dt_util.utcnow().astimezone(DUBAI).date() - timedelta(days=1)

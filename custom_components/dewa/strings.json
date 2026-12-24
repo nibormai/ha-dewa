@@ -1,0 +1,41 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to DEWA",
+        "description": "Use the username and password of the DEWA website. UAE PASS is not supported. This integration is unofficial.",
+        "data": {"username": "Username", "password": "Password"}
+      },
+      "account": {
+        "title": "Choose account",
+        "data": {"account": "Account number"}
+      },
+      "reauth_confirm": {
+        "title": "Sign in to DEWA again",
+        "description": "DEWA rejected the stored password for {username}.",
+        "data": {"password": "Password"}
+      }
+    },
+    "error": {
+      "invalid_auth": "DEWA rejected the username or password.",
+      "cannot_connect": "DEWA could not be reached or answered unexpectedly. Please try again later."
+    },
+    "abort": {
+      "already_configured": "This account is already set up.",
+      "reauth_successful": "The new password works."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "electricity_yesterday": {"name": "Electricity yesterday"},
+      "electricity_month": {"name": "Electricity this month"},
+      "electricity_last_month": {"name": "Electricity last month"},
+      "electricity_total": {"name": "Electricity total"},
+      "water_yesterday": {"name": "Water yesterday"},
+      "water_month": {"name": "Water this month"},
+      "water_last_month": {"name": "Water last month"},
+      "water_total": {"name": "Water total"},
+      "last_day": {"name": "Data up to"}
+    }
+  }
+}
