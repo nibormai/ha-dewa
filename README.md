@@ -18,16 +18,18 @@ This project is not affiliated with or supported by DEWA.
 
 ## Installation through the Marketplace (formerly HACS)
 
-1. Open the Marketplace and choose **Custom repositories** in the three-dot menu at the top right.
-2. Enter `https://github.com/nibormai/ha-dewa`, choose the type **Integration** and add it.
-3. Search for "DEWA (unofficial)", download it and restart Home Assistant.
-4. Go to **Settings → Devices & services → Add integration → DEWA (unofficial)**.
-5. Enter your username and password. If you have several accounts, choose one.
+1. Open the Marketplace, search for "DEWA (unofficial)" and download it.
+2. Restart Home Assistant.
+3. Go to **Settings → Devices & services → Add integration → DEWA (unofficial)**.
+4. Enter your username and password. If you have several accounts, choose one.
+
+If the search finds nothing, add the repository first: choose **Custom repositories** in the three-dot menu at the top
+right, enter `https://github.com/nibormai/ha-dewa`, choose the type **Integration** and add it. Then start with step 1.
 
 ## Manual installation
 
 Copy the folder `custom_components/dewa` to `/config/custom_components/dewa`, restart Home Assistant and continue with
-step 4 above.
+step 3 above.
 
 ## Setting up the energy dashboard
 

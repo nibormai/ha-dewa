@@ -21,16 +21,19 @@ heißen.
 
 ## Installation über den Marketplace (früher HACS)
 
-1. Marketplace öffnen und oben rechts im Drei-Punkte-Menü **Custom repositories** wählen.
-2. `https://github.com/nibormai/ha-dewa` eintragen, Typ **Integration** wählen und hinzufügen.
-3. „DEWA (unofficial)“ suchen, herunterladen und Home Assistant neu starten.
-4. **Settings → Devices & services → Add integration → DEWA (unofficial)** öffnen.
-5. Benutzername und Passwort eingeben. Bei mehreren Konten eines auswählen.
+1. Marketplace öffnen, „DEWA (unofficial)“ suchen und herunterladen.
+2. Home Assistant neu starten.
+3. **Settings → Devices & services → Add integration → DEWA (unofficial)** öffnen.
+4. Benutzername und Passwort eingeben. Bei mehreren Konten eines auswählen.
+
+Falls die Suche nichts findet, zuerst das Repository hinzufügen: oben rechts im Drei-Punkte-Menü **Custom repositories**
+wählen, `https://github.com/nibormai/ha-dewa` eintragen, Typ **Integration** wählen und hinzufügen. Danach mit Schritt 1
+beginnen.
 
 ## Installation von Hand
 
 Den Ordner `custom_components/dewa` nach `/config/custom_components/dewa` kopieren, Home Assistant neu starten und oben
-bei Schritt 4 weitermachen.
+bei Schritt 3 weitermachen.
 
 ## Energie-Dashboard einrichten
 
