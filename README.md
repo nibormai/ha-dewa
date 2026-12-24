@@ -1,63 +1,86 @@
-# DEWA für Home Assistant (inoffiziell)
+<img src="https://raw.githubusercontent.com/nibormai/ha-dewa/main/custom_components/dewa/brand/icon.png" alt="Water drop with a lightning bolt" width="96">
 
-Holt einmal täglich den Strom- und Wasserverbrauch von der DEWA-Website (Dubai) in Home Assistant.
-Dieses Projekt gehört nicht zu DEWA und wird von DEWA nicht unterstützt.
+# DEWA for Home Assistant (unofficial)
 
-## Voraussetzungen
+[Deutsche Anleitung](https://github.com/nibormai/ha-dewa/blob/main/README.de.md)
 
-- Home Assistant ab 2026.10 (getestet mit 2026.10.4)
-- DEWA-Smart-Meter
-- Anmeldung bei DEWA mit **Benutzername und Passwort**. UAE PASS wird nicht unterstützt.
+Reads your daily electricity and water consumption from the DEWA website (Dubai) into Home Assistant, once a day.
+This project is not affiliated with or supported by DEWA.
 
-## Installation über den Marktplatz (früher HACS)
+> **Privacy:** everything runs locally, in your own Home Assistant. Your username and password are sent only to
+> `www.dewa.gov.ae` to sign in. The developer does not receive any data.
 
-1. Marktplatz öffnen, oben rechts im Drei-Punkte-Menü **Benutzerdefinierte Repositories** wählen.
-2. `https://github.com/nibormai/ha-dewa` eintragen, Typ **Integration**, hinzufügen.
-3. „DEWA (unofficial)“ suchen, herunterladen und Home Assistant neu starten.
-4. **Einstellungen → Geräte & Dienste → Integration hinzufügen → DEWA (unofficial)**
-5. Benutzername und Passwort eingeben. Bei mehreren Konten eines auswählen.
+## Requirements
 
-## Installation von Hand
+- Home Assistant 2026.10 or newer (tested with 2026.10.4)
+- A DEWA smart meter
+- A DEWA login with **username and password**. UAE PASS is not supported.
 
-1. Den Ordner `custom_components/dewa` nach `/config/custom_components/dewa` in Home Assistant kopieren,
-   zum Beispiel mit „Samba share“ oder „File editor“.
-2. Home Assistant neu starten.
-3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → DEWA (unofficial)**
-4. Benutzername und Passwort eingeben. Bei mehreren Konten eines auswählen.
+## Installation through the Marketplace (formerly HACS)
 
-## Sensoren
+1. Open the Marketplace and choose **Custom repositories** in the three-dot menu at the top right.
+2. Enter `https://github.com/nibormai/ha-dewa`, choose the type **Integration** and add it.
+3. Search for "DEWA (unofficial)", download it and restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration → DEWA (unofficial)**.
+5. Enter your username and password. If you have several accounts, choose one.
 
-| Sensor | Bedeutung |
+## Manual installation
+
+Copy the folder `custom_components/dewa` to `/config/custom_components/dewa`, restart Home Assistant and continue with
+step 4 above.
+
+## Setting up the energy dashboard
+
+Home Assistant offers both the statistics and the sensors of this integration. Choose the **statistics**. Their names
+end with your account number:
+
+| Energy dashboard | Choose this | Do not choose |
+|---|---|---|
+| Electricity | **DEWA electricity** *(account number)* | DEWA Electricity total |
+| Water | **DEWA water** *(account number)* | DEWA Water total |
+
+1. Open **Energy** and click the pencil at the top right.
+2. **Electricity** tab: under "Electricity grid" click **Add grid connection**. In the field "Energy imported from grid"
+   choose **DEWA electricity …** and save. Leave "Energy exported to grid" empty.
+3. **Water** tab: under "Water consumption" click **Add water source**, choose **DEWA water …** and save.
+
+Good to know:
+
+- Home Assistant may suggest "DEWA Electricity total" or "DEWA Water total" as meters that are not in the dashboard yet.
+  Click **Dismiss**. Adding them as well would count your consumption twice, and on the wrong day.
+- **The current day always shows 0.** Its consumption is added the next day, after the morning update. This is not an
+  error: DEWA does not provide the data any earlier. Go back one day or choose "This month" to see your values.
+- A whole day is shown as one bar at midnight, because only daily values are read.
+
+## Sensors
+
+Use these on your own dashboards and in automations.
+
+| Sensor | Meaning |
 |---|---|
-| Strom / Wasser gestern | Verbrauch des Vortags, in kWh und m³ |
-| Strom / Wasser Monat | Summe des Kalendermonats, in dem „gestern“ liegt |
-| Strom / Wasser Vormonat | Summe des Kalendermonats davor |
-| Strom / Wasser gesamt | Summe aller gespeicherten Tage seit dem Einzug |
-| Daten bis | Neuester Tag, den DEWA veröffentlicht hat |
+| Electricity / Water yesterday | Consumption of the previous day, in kWh and m³ |
+| Electricity / Water this month | Sum of the calendar month that contains "yesterday" |
+| Electricity / Water last month | Sum of the calendar month before that |
+| Electricity / Water total | Sum of all stored days since you moved in |
+| Data up to | Newest day DEWA has published |
 
-- Am Monatsersten zeigt „Monat“ noch den vollen alten Monat, weil „gestern“ dazugehört.
-- DEWA rechnet nicht nach Kalendermonat ab. Die Monatswerte weichen deshalb von der Rechnung ab.
+- On the first day of a month, "this month" still shows the full previous month, because "yesterday" belongs to it.
+- DEWA does not bill by calendar month, so the monthly values differ from your bill.
 
-## Energie-Dashboard
+## When is data read?
 
-Im Energie-Dashboard die Statistiken **„DEWA electricity …“** und **„DEWA water …“** auswählen, nicht die Sensoren.
-Nur die Statistiken buchen den Verbrauch auf den Tag, an dem er entstanden ist.
-Ein ganzer Tag steht dabei in der Stunde ab 0 Uhr, weil nur Tageswerte abgerufen werden.
+- Every day between 6:00 and 6:29 Dubai time. The minute is fixed for each installation.
+- If the previous day is still missing or DEWA cannot be reached, it tries again every 2 hours.
+- Restarting Home Assistant does not cause a new login if the previous day is already stored.
+- If DEWA rejects the password, reading stops until you enter a new one.
 
-## Wann wird abgerufen?
+## Privacy
 
-- Täglich zwischen 6:00 und 6:29 Uhr Dubai-Zeit. Die Minute ist je Installation fest.
-- Fehlt der Vortag noch oder ist DEWA nicht erreichbar, folgt alle 2 Stunden ein neuer Versuch.
-- Ein Neustart von Home Assistant löst keine neue Anmeldung aus, wenn der Vortag schon vorliegt.
-- Lehnt DEWA das Passwort ab, stoppt der Abruf, bis du ein neues Passwort eingibst.
+- There is no server and no tracking. The integration talks only to `www.dewa.gov.ae`.
+- Home Assistant stores the username and password unencrypted in its configuration folder. Protect your backups.
+- DEWA returns values per address, including those of earlier tenants. Values from before your move-in date are discarded.
 
-## Datenschutz
+## Limitations
 
-- Alles läuft lokal. Zugangsdaten gehen nur an `www.dewa.gov.ae`.
-- Home Assistant speichert Zugangsdaten unverschlüsselt in seinem Konfigurationsordner. Backups entsprechend schützen.
-- DEWA liefert Werte pro Adresse, auch die früherer Mieter. Werte von vor dem Einzugsdatum werden verworfen.
-
-## Einschränkungen
-
-- DEWA bietet dafür keine offizielle Schnittstelle an. Ändert DEWA die Website, kann der Abruf ausfallen.
-- Bitte vor der Nutzung die Nutzungsbedingungen von DEWA prüfen.
+- DEWA offers no official interface for this. If DEWA changes its website, reading may stop working.
+- Please check the DEWA terms of use before you use this integration.
