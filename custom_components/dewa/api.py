@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import date
 from html.parser import HTMLParser
@@ -105,7 +106,7 @@ class DewaClient:
         self._session.cookie_jar.clear()
         self._token = None
 
-        login = _parse(await self._text("GET", BASE_URL.with_path(LOGIN_PATH)))
+        login = await self._page("GET", BASE_URL.with_path(LOGIN_PATH))
         if not login.login_token or not login.login_action:
             raise DewaError("The DEWA login page has no login form")
 
@@ -114,23 +115,19 @@ class DewaClient:
         if target.origin() != BASE_URL.origin():
             raise DewaError("The DEWA login form points to another host")
 
-        after_login = _parse(
-            await self._text(
-                "POST",
-                target,
-                data={
-                    TOKEN_FIELD: login.login_token,
-                    "Username": self._username,
-                    "Password": self._password,
-                },
-            )
+        after_login = await self._page(
+            "POST",
+            target,
+            data={
+                TOKEN_FIELD: login.login_token,
+                "Username": self._username,
+                "Password": self._password,
+            },
         )
         if after_login.login_action:
             raise DewaAuthError("DEWA rejected the username or password")
 
-        dashboard = _parse(
-            await self._text("GET", BASE_URL.with_path(DASHBOARD_PATH))
-        )
+        dashboard = await self._page("GET", BASE_URL.with_path(DASHBOARD_PATH))
         if not dashboard.token or not dashboard.accounts:
             raise DewaError("No account found on the DEWA dashboard")
         self._token = dashboard.token
@@ -199,6 +196,14 @@ class DewaClient:
         if not isinstance(result, dict):
             raise DewaError(f"DEWA reported an error for {url.path}")
         return result
+
+    async def _page(self, method: str, url: URL, **kwargs: Any) -> _PageParser:
+        """Load a page and read it in a worker thread.
+
+        Parsing whole pages in the event loop would hold up Home Assistant.
+        """
+        html = await self._text(method, url, **kwargs)
+        return await asyncio.to_thread(_parse, html)
 
     async def _text(self, method: str, url: URL, **kwargs: Any) -> str:
         async with self._request(method, url, **kwargs) as response:
