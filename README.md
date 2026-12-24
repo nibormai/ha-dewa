@@ -74,6 +74,14 @@ Use these on your own dashboards and in automations.
 - Restarting Home Assistant does not cause a new login if the previous day is already stored.
 - If DEWA rejects the password, reading stops until you enter a new one.
 
+## When something stops working
+
+Home Assistant shows a message under **Settings → System → Repairs**:
+
+- **Password rejected:** you are asked to sign in again. Your stored values are kept.
+- **"DEWA: no new data":** two or more days are missing, for example because DEWA changed its website. The message
+  names the last day with data and disappears by itself as soon as data arrives again.
+
 ## Privacy
 
 - There is no server and no tracking. The integration talks only to `www.dewa.gov.ae`.

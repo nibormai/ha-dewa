@@ -77,6 +77,14 @@ Für eigene Dashboards und Automationen.
 - Ein Neustart von Home Assistant löst keine neue Anmeldung aus, wenn der Vortag schon vorliegt.
 - Lehnt DEWA das Passwort ab, stoppt der Abruf, bis du ein neues eingibst.
 
+## Wenn etwas nicht mehr geht
+
+Home Assistant zeigt eine Meldung unter **Settings → System → Repairs**:
+
+- **Passwort abgelehnt:** Du wirst gebeten, dich neu anzumelden. Die gespeicherten Werte bleiben.
+- **„DEWA: no new data“:** Es fehlen zwei oder mehr Tage, zum Beispiel weil DEWA die Website geändert hat. Die
+  Meldung nennt den letzten Tag mit Daten und verschwindet von selbst, sobald wieder Daten kommen.
+
 ## Datenschutz
 
 - Es gibt keinen Server und kein Tracking. Die Integration spricht nur mit `www.dewa.gov.ae`.
