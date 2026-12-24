@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -187,3 +188,66 @@ async def test_statistics_are_on_the_right_day(hass, dewa, entry, freezer):
     assert last["start"] == datetime(2026, 12, 22, 20, tzinfo=UTC).timestamp()
     assert last["state"] == 15.5
     assert last["sum"] == 48.75
+
+
+def missing_data_issue(hass, entry):
+    """Return the message about missing data, if there is one."""
+    return ir.async_get(hass).async_get_issue(
+        "dewa", f"missing_data_{entry.entry_id}"
+    )
+
+
+async def refresh_at(hass, entry, freezer, moment):
+    """Fetch at the given time."""
+    freezer.move_to(moment)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_message_after_two_missing_days(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    await setup(hass, entry)
+    assert missing_data_issue(hass, entry) is None
+
+    dewa.down = True
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=1))
+    assert missing_data_issue(hass, entry) is None
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2))
+    issue = missing_data_issue(hass, entry)
+    assert issue.translation_placeholders == {
+        "account": "2000000001", "last_day": "2026-12-23"
+    }
+
+    dewa.down = False
+    for utility in ("E", "W"):
+        dewa.months[(utility, 2026, 12)][23:25] = [1, 1]
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2, hours=2))
+    assert missing_data_issue(hass, entry) is None
+
+
+async def test_message_when_dewa_stops_publishing(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    await setup(hass, entry)
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2))
+    assert missing_data_issue(hass, entry) is not None
+
+
+async def test_message_is_removed_with_the_account(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    await setup(hass, entry)  # no month has data
+    assert missing_data_issue(hass, entry).translation_placeholders["last_day"] == "-"
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert missing_data_issue(hass, entry) is None
+
+
+async def test_wrong_password_shows_a_message(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    await setup(hass, entry)
+    dewa.password = "changed"
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=1))
+    issue_id = f"config_entry_reauth_dewa_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue("homeassistant", issue_id)
