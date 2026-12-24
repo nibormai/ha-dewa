@@ -22,3 +22,6 @@ FETCH_SPREAD_MINUTES = 30
 RETRY_INTERVAL = timedelta(hours=2)
 # How far back the first run goes (never before the move-in date).
 BACKFILL_MONTHS = 12
+# From how many missing days on a message appears under Repairs.
+MISSING_DATA_LIMIT = timedelta(days=2)
+ISSUES_URL = "https://github.com/nibormai/ha-dewa/issues"

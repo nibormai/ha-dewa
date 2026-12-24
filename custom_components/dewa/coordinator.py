@@ -20,6 +20,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -34,6 +35,8 @@ from .const import (
     ELECTRICITY,
     FETCH_HOUR,
     FETCH_SPREAD_MINUTES,
+    ISSUES_URL,
+    MISSING_DATA_LIMIT,
     RETRY_INTERVAL,
     UTILITIES,
 )
@@ -135,6 +138,7 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
             data = self._data(yesterday)
             if data.complete():
                 self._plan_next(complete=True)
+                self._report_missing_data(data)
                 return data
 
         self._plan_next(complete=False)
@@ -145,6 +149,7 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
             # so a wrong password cannot lock the DEWA account.
             raise ConfigEntryAuthFailed(str(err)) from err
         except DewaError as err:
+            self._report_missing_data(self._data(yesterday))
             if self.data is None:
                 # Failing here during startup would make Home Assistant repeat
                 # the setup, and with it the login, every minute or so.
@@ -165,7 +170,32 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
         self._write_statistics()
         data = self._data(yesterday)
         self._plan_next(complete=data.complete())
+        self._report_missing_data(data)
         return data
+
+    def _report_missing_data(self, data: DewaData) -> None:
+        """Show a message under Repairs while two or more days are missing.
+
+        One missing day is normal: DEWA sometimes publishes a few hours late.
+        """
+        last_day = data.last_day()
+        issue_id = missing_data_issue_id(self.config_entry)
+        if last_day and data.day - last_day < MISSING_DATA_LIMIT:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            learn_more_url=ISSUES_URL,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="missing_data",
+            translation_placeholders={
+                "account": self.account,
+                "last_day": last_day.isoformat() if last_day else "-",
+            },
+        )
 
     def _data(self, yesterday: date) -> DewaData:
         return DewaData(
@@ -267,6 +297,11 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
                 ),
                 rows,
             )
+
+
+def missing_data_issue_id(entry: ConfigEntry) -> str:
+    """Return the ID of the message about missing data."""
+    return f"missing_data_{entry.entry_id}"
 
 
 def _yesterday() -> date:
