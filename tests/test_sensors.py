@@ -147,6 +147,8 @@ async def test_wrong_password_stops_and_asks(hass, dewa, entry, freezer):
     assert dewa.logins == 2
     flows = hass.config_entries.flow.async_progress()
     assert [f["context"]["source"] for f in flows] == ["reauth"]
+    form = await hass.config_entries.flow.async_configure(flows[0]["flow_id"])
+    assert form["description_placeholders"]["website"] == "www.dewa.gov.ae"
     freezer.move_to(NOW + timedelta(days=3))
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)

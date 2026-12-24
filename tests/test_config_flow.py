@@ -25,6 +25,7 @@ async def start(hass):
 
 async def test_one_account(hass, dewa):
     flow = await start(hass)
+    assert flow["description_placeholders"] == {"website": "www.dewa.gov.ae"}
     result = await hass.config_entries.flow.async_configure(flow["flow_id"], LOGIN)
     assert result["type"] == "create_entry"
     assert result["data"] == {
