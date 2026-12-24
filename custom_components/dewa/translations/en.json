@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Sign in to DEWA",
-        "description": "Use the username and password of the DEWA website. UAE PASS is not supported. This integration is unofficial.",
+        "description": "Use the username and password of the DEWA website. UAE PASS is not supported. This integration is unofficial.\n\n**Privacy:** this integration runs only locally, in your own Home Assistant. Your username and password are stored there and sent only to the DEWA website (www.dewa.gov.ae) to sign in. The developer does not receive any data.",
         "data": {"username": "Username", "password": "Password"}
       },
       "account": {
@@ -12,7 +12,7 @@
       },
       "reauth_confirm": {
         "title": "Sign in to DEWA again",
-        "description": "DEWA rejected the stored password for {username}.",
+        "description": "DEWA rejected the stored password for {username}.\n\n**Privacy:** this integration runs only locally, in your own Home Assistant. Your username and password are stored there and sent only to the DEWA website (www.dewa.gov.ae) to sign in. The developer does not receive any data.",
         "data": {"password": "Password"}
       }
     },
