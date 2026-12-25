@@ -14,7 +14,7 @@ from .api import DewaClient
 from .const import DOMAIN
 from .coordinator import DewaConfigEntry, DewaCoordinator, missing_data_issue_id
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 
 
 def create_client(hass: HomeAssistant, username: str, password: str) -> DewaClient:

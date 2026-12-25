@@ -20,6 +20,8 @@ FETCH_HOUR = 6
 FETCH_SPREAD_MINUTES = 30
 # Wait between attempts when DEWA fails or yesterday is not published yet.
 RETRY_INTERVAL = timedelta(hours=2)
+# Shortest time between a press of the button and the fetch before it.
+MANUAL_FETCH_PAUSE = timedelta(minutes=15)
 # How far back the first run goes (never before the move-in date).
 BACKFILL_MONTHS = 12
 # From how many missing days on a message appears under Repairs.

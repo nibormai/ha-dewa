@@ -15,12 +15,11 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfVolume
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, ELECTRICITY
+from .const import ELECTRICITY
 from .coordinator import DewaConfigEntry, DewaCoordinator, DewaData
+from .entity import DewaEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -61,28 +60,7 @@ async def async_setup_entry(
     )
 
 
-class DewaEntity(CoordinatorEntity[DewaCoordinator], SensorEntity):
-    """Common parts of all DEWA sensors."""
-
-    _attr_has_entity_name = True
-
-    def __init__(self, coordinator: DewaCoordinator, key: str) -> None:
-        super().__init__(coordinator)
-        self._attr_translation_key = key
-        self._attr_unique_id = f"{coordinator.account}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, coordinator.account)},
-            name="DEWA",
-            entry_type=DeviceEntryType.SERVICE,
-        )
-
-    @property
-    def available(self) -> bool:
-        """Stay available when a fetch fails: stored values remain correct."""
-        return self.coordinator.data is not None
-
-
-class DewaConsumptionSensor(DewaEntity):
+class DewaConsumptionSensor(DewaEntity, SensorEntity):
     """Consumption of electricity or water over a period."""
 
     entity_description: DewaSensorDescription
@@ -118,7 +96,7 @@ class DewaConsumptionSensor(DewaEntity):
         return None
 
 
-class DewaLastDaySensor(DewaEntity):
+class DewaLastDaySensor(DewaEntity, SensorEntity):
     """The newest day DEWA has published."""
 
     _attr_device_class = SensorDeviceClass.DATE

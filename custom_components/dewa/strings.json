@@ -31,7 +31,17 @@
       "description": "No new data could be read for DEWA account {account}. Last day with data: {last_day}.\n\nThe integration tries again every 2 hours, and this message disappears as soon as data arrives. First check whether you can sign in on the DEWA website and see your daily consumption there. If that works, DEWA may have changed its website: look for an update of this integration or report the problem."
     }
   },
+  "exceptions": {
+    "password_rejected": {"message": "DEWA rejected the password. Sign in again first."},
+    "nothing_to_fetch": {"message": "Yesterday's values are already stored. There is nothing to fetch."},
+    "too_soon": {"message": "The last fetch was only a moment ago. Please try again in {minutes} min."},
+    "fetch_failed": {"message": "DEWA could not be reached or answered unexpectedly. The next automatic try is within 2 hours."},
+    "not_published": {"message": "DEWA has not published all of yesterday's values yet. The next automatic try is within 2 hours."}
+  },
   "entity": {
+    "button": {
+      "fetch_now": {"name": "Fetch missing data"}
+    },
     "sensor": {
       "electricity_yesterday": {"name": "Electricity yesterday"},
       "electricity_month": {"name": "Electricity this month"},

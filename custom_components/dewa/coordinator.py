@@ -19,7 +19,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -36,6 +36,7 @@ from .const import (
     FETCH_HOUR,
     FETCH_SPREAD_MINUTES,
     ISSUES_URL,
+    MANUAL_FETCH_PAUSE,
     MISSING_DATA_LIMIT,
     RETRY_INTERVAL,
     UTILITIES,
@@ -115,6 +116,32 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
         self._move_in: date | None = None
         self._daily: dict[str, dict[date, float]] = {u: {} for u in UTILITIES}
         self._start_from_store = False
+        self._last_attempt: datetime | None = None
+        self._password_rejected = False
+
+    async def async_fetch_now(self) -> None:
+        """Fetch because the user asked for it, but only if it makes sense.
+
+        Every fetch is a login at DEWA. So there is none when everything is
+        stored already, right after another fetch, or with a rejected password.
+        """
+        if self._password_rejected:
+            raise _error("password_rejected")
+        if self._data(_yesterday()).complete():
+            raise _error("nothing_to_fetch")
+        now = dt_util.utcnow()
+        if self._last_attempt and now - self._last_attempt < MANUAL_FETCH_PAUSE:
+            wait = MANUAL_FETCH_PAUSE - (now - self._last_attempt)
+            raise _error("too_soon", minutes=str(-(-wait // timedelta(minutes=1))))
+        # Set before the first await, so that a second press is turned away.
+        self._last_attempt = now
+        await self.async_refresh()
+        if self._password_rejected:
+            raise _error("password_rejected")
+        if not self.last_update_success:
+            raise _error("fetch_failed")
+        if not self.data.complete():
+            raise _error("not_published")
 
     async def async_load(self) -> None:
         """Load the values stored by earlier runs."""
@@ -142,11 +169,13 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
                 return data
 
         self._plan_next(complete=False)
+        self._last_attempt = dt_util.utcnow()
         try:
             await self._async_fetch(yesterday)
         except DewaAuthError as err:
             # Stops all further attempts until the user enters a new password,
             # so a wrong password cannot lock the DEWA account.
+            self._password_rejected = True
             raise ConfigEntryAuthFailed(str(err)) from err
         except DewaError as err:
             self._report_missing_data(self._data(yesterday))
@@ -211,6 +240,7 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
         # tenants. Nothing from before the move-in date may be kept.
         self._move_in = info.move_in or self._move_in
         earliest = self._move_in or yesterday
+        errors: dict[str, DewaError] = {}
 
         for utility in self._utilities:
             for year, month in self._months(utility, earliest, yesterday):
@@ -218,9 +248,9 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
                     values = await self._client.async_month(
                         self._premise, utility, year, month
                     )
-                except DewaError:
+                except DewaError as err:
                     if (year, month) == (yesterday.year, yesterday.month):
-                        raise
+                        errors[utility] = err
                     _LOGGER.debug("No %s data for %s-%02d", utility, year, month)
                     continue
                 self._daily[utility].update(
@@ -231,6 +261,10 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
                     }
                 )
                 await asyncio.sleep(_REQUEST_PAUSE)
+
+        # One utility without data must not hold back the other one.
+        if errors and len(errors) == len(self._utilities):
+            raise next(iter(errors.values()))
 
     def _months(
         self, utility: str, earliest: date, yesterday: date
@@ -302,6 +336,14 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
 def missing_data_issue_id(entry: ConfigEntry) -> str:
     """Return the ID of the message about missing data."""
     return f"missing_data_{entry.entry_id}"
+
+
+def _error(key: str, **placeholders: str) -> HomeAssistantError:
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key=key,
+        translation_placeholders=placeholders or None,
+    )
 
 
 def _yesterday() -> date:
