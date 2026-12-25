@@ -1,9 +1,11 @@
 """Values, daily schedule and statistics."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -169,7 +171,7 @@ async def test_no_water_meter(hass, dewa, entry, freezer):
     await setup(hass, entry)
     ids = [e.unique_id for e in er.async_entries_for_config_entry(
         er.async_get(hass), entry.entry_id)]
-    assert len(ids) == 5
+    assert len(ids) == 6
     assert not [i for i in ids if "water" in i]
 
 
@@ -253,3 +255,76 @@ async def test_wrong_password_shows_a_message(hass, dewa, entry, freezer):
     await refresh_at(hass, entry, freezer, NOW + timedelta(days=1))
     issue_id = f"config_entry_reauth_dewa_{entry.entry_id}"
     assert ir.async_get(hass).async_get_issue("homeassistant", issue_id)
+
+async def press(hass):
+    """Press the button; return the key of the message, if there is one."""
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "button", "dewa", "2000000001_fetch_now"
+    )
+    try:
+        await hass.services.async_call(
+            "button", "press", {"entity_id": entity_id}, blocking=True
+        )
+    except HomeAssistantError as err:
+        return err.translation_key
+    return None
+
+
+async def test_water_later_than_electricity(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    water = dewa.months.pop(("W", 2026, 12))  # DEWA answers with an error
+    await setup(hass, entry)
+    assert float(value(hass, "electricity_yesterday")) == 15.5
+    assert value(hass, "water_yesterday") == "unknown"
+    assert entry.runtime_data.update_interval == timedelta(hours=2)
+
+    dewa.months[("W", 2026, 12)] = water
+    freezer.move_to(NOW + timedelta(hours=2, minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert float(value(hass, "water_yesterday")) == 0.25
+    assert float(value(hass, "electricity_total")) == 48.75
+
+
+async def test_button_fetches_only_missing_data(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    dewa.months[("W", 2026, 12)][22] = None
+    await setup(hass, entry)
+    assert await press(hass) == "too_soon"
+    assert dewa.logins == 1
+
+    freezer.move_to(NOW + timedelta(minutes=16))
+    assert await press(hass) == "not_published"
+    assert dewa.logins == 2
+
+    dewa.months[("W", 2026, 12)][22] = 0.25
+    freezer.move_to(NOW + timedelta(minutes=32))
+    first, second = await asyncio.gather(press(hass), press(hass))
+    assert first is None
+    assert second in ("nothing_to_fetch", "too_soon")
+    assert dewa.logins == 3
+    assert float(value(hass, "water_yesterday")) == 0.25
+    assert float(value(hass, "electricity_total")) == 48.75
+
+    freezer.move_to(NOW + timedelta(hours=1))
+    assert await press(hass) == "nothing_to_fetch"
+    assert dewa.logins == 3
+
+
+async def test_button_when_dewa_fails(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    await setup(hass, entry)
+    dewa.down = True
+    freezer.move_to(NOW + timedelta(days=1))
+    assert await press(hass) == "fetch_failed"
+
+    dewa.down = False
+    dewa.password = "changed"
+    freezer.move_to(NOW + timedelta(days=1, hours=1))
+    assert await press(hass) == "password_rejected"
+    freezer.move_to(NOW + timedelta(days=1, hours=2))
+    assert await press(hass) == "password_rejected"
+    assert dewa.logins == 2
