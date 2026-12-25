@@ -64,7 +64,8 @@ Use these on your own dashboards and in automations.
 | Electricity / Water this month | Sum of the calendar month that contains "yesterday" |
 | Electricity / Water last month | Sum of the calendar month before that |
 | Electricity / Water total | Sum of all stored days since you moved in |
-| Data up to | Newest day DEWA has published |
+| Data up to | Newest day for which both electricity and water are available |
+| Fetch missing data (button) | Reads missing values right away, see below |
 
 - On the first day of a month, "this month" still shows the full previous month, because "yesterday" belongs to it.
 - DEWA does not bill by calendar month, so the monthly values differ from your bill.
@@ -72,7 +73,11 @@ Use these on your own dashboards and in automations.
 ## When is data read?
 
 - Every day between 6:00 and 6:29 Dubai time. The minute is fixed for each installation.
-- If the previous day is still missing or DEWA cannot be reached, it tries again every 2 hours.
+- DEWA sometimes publishes water later than electricity. Whatever is available is shown right away. As long as
+  something is missing, or DEWA cannot be reached, the integration tries again every 2 hours.
+- If you do not want to wait, press the button **Fetch missing data**. It only signs in to DEWA when yesterday's values
+  are missing and the last fetch was at least 15 minutes ago. Otherwise it tells you why it does nothing. No value is
+  ever counted twice.
 - Restarting Home Assistant does not cause a new login if the previous day is already stored.
 - If DEWA rejects the password, reading stops until you enter a new one.
 

@@ -68,7 +68,8 @@ Für eigene Dashboards und Automationen.
 | Electricity / Water this month | Summe des Kalendermonats, in dem „gestern“ liegt |
 | Electricity / Water last month | Summe des Kalendermonats davor |
 | Electricity / Water total | Summe aller gespeicherten Tage seit dem Einzug |
-| Data up to | Neuester Tag, den DEWA veröffentlicht hat |
+| Data up to | Neuester Tag, für den Strom und Wasser vorliegen |
+| Fetch missing data (Knopf) | Holt fehlende Werte sofort, siehe unten |
 
 - Am Monatsersten zeigt „this month“ noch den vollen alten Monat, weil „gestern“ dazugehört.
 - DEWA rechnet nicht nach Kalendermonat ab. Die Monatswerte weichen deshalb von der Rechnung ab.
@@ -76,7 +77,11 @@ Für eigene Dashboards und Automationen.
 ## Wann wird abgerufen?
 
 - Täglich zwischen 6:00 und 6:29 Uhr Dubai-Zeit. Die Minute ist je Installation fest.
-- Fehlt der Vortag noch oder ist DEWA nicht erreichbar, folgt alle 2 Stunden ein neuer Versuch.
+- DEWA veröffentlicht das Wasser manchmal später als den Strom. Was schon da ist, wird sofort angezeigt. Solange etwas
+  fehlt oder DEWA nicht erreichbar ist, folgt alle 2 Stunden ein neuer Versuch.
+- Wer nicht warten will, drückt den Knopf **Fetch missing data**. Er meldet sich nur bei DEWA an, wenn Werte von
+  gestern fehlen und der letzte Abruf mindestens 15 Minuten her ist. Sonst sagt er, warum er nichts tut. Kein Wert
+  wird doppelt gezählt.
 - Ein Neustart von Home Assistant löst keine neue Anmeldung aus, wenn der Vortag schon vorliegt.
 - Lehnt DEWA das Passwort ab, stoppt der Abruf, bis du ein neues eingibst.
 
