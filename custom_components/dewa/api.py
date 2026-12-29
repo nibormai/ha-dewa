@@ -20,6 +20,8 @@ READINGS_PATH = "/api/sitecore/graph/getreadings"
 SMART_METER_PATH = "/api/sitecore/AwayMode/IsSmartMeter"
 TOKEN_FIELD = "__RequestVerificationToken"
 TIMEOUT = aiohttp.ClientTimeout(total=60)
+LOGIN_PAGE_ATTEMPTS = 3
+LOGIN_PAGE_PAUSE = 15
 
 _READING_TYPE = {ELECTRICITY: "E", WATER: "W"}
 
@@ -106,8 +108,15 @@ class DewaClient:
         self._session.cookie_jar.clear()
         self._token = None
 
-        login = await self._page("GET", BASE_URL.with_path(LOGIN_PATH))
-        if not login.login_token or not login.login_action:
+        # DEWA now and then delivers this page without the form. Nothing has
+        # been sent yet, so loading it again cannot count as a failed login.
+        for attempt in range(LOGIN_PAGE_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(LOGIN_PAGE_PAUSE)
+            login = await self._page("GET", BASE_URL.with_path(LOGIN_PATH))
+            if login.login_token and login.login_action:
+                break
+        else:
             raise DewaError("The DEWA login page has no login form")
 
         # Only ever send the password to DEWA itself.
