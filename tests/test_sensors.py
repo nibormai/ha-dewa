@@ -171,7 +171,7 @@ async def test_no_water_meter(hass, dewa, entry, freezer):
     await setup(hass, entry)
     ids = [e.unique_id for e in er.async_entries_for_config_entry(
         er.async_get(hass), entry.entry_id)]
-    assert len(ids) == 6
+    assert len(ids) == 7
     assert not [i for i in ids if "water" in i]
 
 
@@ -208,39 +208,73 @@ async def refresh_at(hass, entry, freezer, moment):
     await hass.async_block_till_done()
 
 
-async def test_message_after_two_missing_days(hass, dewa, entry, freezer):
+async def test_message_after_two_days_without_access(hass, dewa, entry, freezer):
     freezer.move_to(NOW)
     fill(dewa)
     await setup(hass, entry)
     assert missing_data_issue(hass, entry) is None
+    assert value(hass, "status") == "up_to_date"
 
     dewa.down = True
     await refresh_at(hass, entry, freezer, NOW + timedelta(days=1))
     assert missing_data_issue(hass, entry) is None
+    assert value(hass, "status") == "fetch_failed"
+    # The time of the last success survives a restart.
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
     await refresh_at(hass, entry, freezer, NOW + timedelta(days=2))
     issue = missing_data_issue(hass, entry)
+    assert issue.translation_key == "fetch_failed"
     assert issue.translation_placeholders == {
         "account": "2000000001", "last_day": "2026-12-23"
     }
 
     dewa.down = False
-    for utility in ("E", "W"):
-        dewa.months[(utility, 2026, 12)][23:25] = [1, 1]
     await refresh_at(hass, entry, freezer, NOW + timedelta(days=2, hours=2))
     assert missing_data_issue(hass, entry) is None
+    assert value(hass, "status") == "waiting_for_dewa"
+
+
+async def test_late_data_is_no_error(hass, dewa, entry, freezer):
+    """Electricity one day late and water two, then DEWA catches up."""
+    freezer.move_to(NOW)
+    fill(dewa)
+    await setup(hass, entry)
+    dewa.months[("E", 2026, 12)][23] = 7
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2))
+    assert missing_data_issue(hass, entry) is None
+    assert value(hass, "status") == "waiting_for_dewa"
+    assert value(hass, "last_day") == "2026-12-23"
+
+    # A single failed fetch does not raise a message either.
+    dewa.down = True
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2, hours=2))
+    assert missing_data_issue(hass, entry) is None
+
+    dewa.down = False
+    dewa.months[("E", 2026, 12)][24] = 8
+    dewa.months[("W", 2026, 12)][23:25] = [0.1, 0.2]
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2, hours=4))
+    assert value(hass, "status") == "up_to_date"
+    assert value(hass, "last_day") == "2026-12-25"
+    assert float(value(hass, "water_total")) == 1.25
+    assert float(value(hass, "electricity_total")) == 63.75
 
 
 async def test_message_when_dewa_stops_publishing(hass, dewa, entry, freezer):
     freezer.move_to(NOW)
     fill(dewa)
     await setup(hass, entry)
-    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2))
-    assert missing_data_issue(hass, entry) is not None
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=4))
+    assert missing_data_issue(hass, entry) is None
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=5))
+    assert missing_data_issue(hass, entry).translation_key == "not_published"
 
 
 async def test_message_is_removed_with_the_account(hass, dewa, entry, freezer):
     freezer.move_to(NOW)
     await setup(hass, entry)  # no month has data
+    await refresh_at(hass, entry, freezer, NOW + timedelta(days=2))
     assert missing_data_issue(hass, entry).translation_placeholders["last_day"] == "-"
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
