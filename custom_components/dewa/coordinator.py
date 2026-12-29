@@ -33,11 +33,12 @@ from .const import (
     DOMAIN,
     DUBAI,
     ELECTRICITY,
+    FETCH_FAILED_LIMIT,
     FETCH_HOUR,
     FETCH_SPREAD_MINUTES,
     ISSUES_URL,
     MANUAL_FETCH_PAUSE,
-    MISSING_DATA_LIMIT,
+    NOT_PUBLISHED_LIMIT,
     RETRY_INTERVAL,
     UTILITIES,
 )
@@ -74,10 +75,14 @@ class DewaData:
         values = self.daily.get(utility)
         return round(sum(values.values()), 3) if values else None
 
+    def last_day_of(self, utility: str) -> date | None:
+        """Return the newest day this utility has a value for."""
+        return max(self.daily.get(utility) or [None])
+
     def last_day(self) -> date | None:
         """Return the newest day that every utility has a value for."""
-        newest = [max(self.daily[u]) for u in self.utilities if self.daily.get(u)]
-        return min(newest) if len(newest) == len(self.utilities) else None
+        newest = [self.last_day_of(u) for u in self.utilities]
+        return None if None in newest else min(newest, default=None)
 
     def complete(self) -> bool:
         """Return whether every utility has a value for the described day."""
@@ -118,6 +123,8 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
         self._start_from_store = False
         self._last_attempt: datetime | None = None
         self._password_rejected = False
+        self._last_success = dt_util.utcnow()
+        self.fetch_failed = False
 
     async def async_fetch_now(self) -> None:
         """Fetch because the user asked for it, but only if it makes sense.
@@ -151,6 +158,8 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
         self._move_in = (
             date.fromisoformat(stored["move_in"]) if stored["move_in"] else None
         )
+        if last_success := stored.get("last_success"):
+            self._last_success = datetime.fromisoformat(last_success)
         for utility, values in stored["daily"].items():
             self._daily[utility] = {
                 date.fromisoformat(day): value for day, value in values.items()
@@ -176,8 +185,10 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
             # Stops all further attempts until the user enters a new password,
             # so a wrong password cannot lock the DEWA account.
             self._password_rejected = True
+            self.fetch_failed = True
             raise ConfigEntryAuthFailed(str(err)) from err
         except DewaError as err:
+            self.fetch_failed = True
             self._report_missing_data(self._data(yesterday))
             if self.data is None:
                 # Failing here during startup would make Home Assistant repeat
@@ -186,8 +197,11 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
                 return self._data(yesterday)
             raise UpdateFailed(str(err)) from err
 
+        self.fetch_failed = False
+        self._last_success = dt_util.utcnow()
         await self._store.async_save(
             {
+                "last_success": self._last_success.isoformat(),
                 "utilities": list(self._utilities),
                 "move_in": self._move_in.isoformat() if self._move_in else None,
                 "daily": {
@@ -203,23 +217,31 @@ class DewaCoordinator(DataUpdateCoordinator[DewaData]):
         return data
 
     def _report_missing_data(self, data: DewaData) -> None:
-        """Show a message under Repairs while two or more days are missing.
+        """Show a message under Repairs, but only if something is wrong.
 
-        One missing day is normal: DEWA sometimes publishes a few hours late.
+        DEWA often publishes a day late, water later than electricity. As long
+        as the website can be read, that is no problem of this integration.
         """
         last_day = data.last_day()
         issue_id = missing_data_issue_id(self.config_entry)
-        if last_day and data.day - last_day < MISSING_DATA_LIMIT:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
-            return
+        if self.fetch_failed:
+            if dt_util.utcnow() - self._last_success < FETCH_FAILED_LIMIT:
+                return
+            key, severity = "fetch_failed", ir.IssueSeverity.ERROR
+        else:
+            newest = last_day or self._move_in or data.day
+            if data.day - newest < NOT_PUBLISHED_LIMIT:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+                return
+            key, severity = "not_published", ir.IssueSeverity.WARNING
         ir.async_create_issue(
             self.hass,
             DOMAIN,
             issue_id,
             is_fixable=False,
             learn_more_url=ISSUES_URL,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key="missing_data",
+            severity=severity,
+            translation_key=key,
             translation_placeholders={
                 "account": self.account,
                 "last_day": last_day.isoformat() if last_day else "-",

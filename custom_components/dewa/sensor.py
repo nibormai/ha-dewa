@@ -56,6 +56,7 @@ async def async_setup_entry(
                 for description in CONSUMPTION
             ),
             DewaLastDaySensor(coordinator),
+            DewaStatusSensor(coordinator),
         ]
     )
 
@@ -109,3 +110,32 @@ class DewaLastDaySensor(DewaEntity, SensorEntity):
     def native_value(self) -> date | None:
         """Return the day."""
         return self.coordinator.data.last_day()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the newest day of each utility."""
+        data = self.coordinator.data
+        return {
+            utility: day.isoformat() if (day := data.last_day_of(utility)) else None
+            for utility in data.utilities
+        }
+
+
+class DewaStatusSensor(DewaEntity, SensorEntity):
+    """Tells late DEWA data and a failed fetch apart."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_options = ["up_to_date", "waiting_for_dewa", "fetch_failed"]
+
+    def __init__(self, coordinator: DewaCoordinator) -> None:
+        super().__init__(coordinator, "status")
+
+    @property
+    def native_value(self) -> str:
+        """Return the status."""
+        if self.coordinator.fetch_failed:
+            return "fetch_failed"
+        if self.coordinator.data.complete():
+            return "up_to_date"
+        return "waiting_for_dewa"

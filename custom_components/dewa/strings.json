@@ -26,9 +26,13 @@
     }
   },
   "issues": {
-    "missing_data": {
-      "title": "DEWA: no new data",
-      "description": "No new data could be read for DEWA account {account}. Last day with data: {last_day}.\n\nThe integration tries again every 2 hours, and this message disappears as soon as data arrives. First check whether you can sign in on the DEWA website and see your daily consumption there. If that works, DEWA may have changed its website: look for an update of this integration or report the problem."
+    "fetch_failed": {
+      "title": "DEWA: website cannot be read",
+      "description": "The DEWA website could not be read for two days or more. DEWA account: {account}. Last day with data: {last_day}.\n\nThe integration tries again every 2 hours, and this message disappears as soon as it works. First check whether you can sign in on the DEWA website. If that works, DEWA may have changed its website: look for an update of this integration or report the problem."
+    },
+    "not_published": {
+      "title": "DEWA has not published new data for days",
+      "description": "Signing in to DEWA works, but there are no new values for account {account}. Last day with data for all meters: {last_day}.\n\nThe integration keeps checking every 2 hours and adds the missing days as soon as DEWA publishes them. If the DEWA website already shows newer daily values, please report the problem."
     }
   },
   "exceptions": {
@@ -51,7 +55,15 @@
       "water_month": {"name": "Water this month"},
       "water_last_month": {"name": "Water last month"},
       "water_total": {"name": "Water total"},
-      "last_day": {"name": "Data up to"}
+      "last_day": {"name": "Data up to"},
+      "status": {
+        "name": "Status",
+        "state": {
+          "up_to_date": "Up to date",
+          "waiting_for_dewa": "Waiting for new data from DEWA",
+          "fetch_failed": "Last fetch failed"
+        }
+      }
     }
   }
 }

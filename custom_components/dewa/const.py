@@ -24,6 +24,8 @@ RETRY_INTERVAL = timedelta(hours=2)
 MANUAL_FETCH_PAUSE = timedelta(minutes=15)
 # How far back the first run goes (never before the move-in date).
 BACKFILL_MONTHS = 12
-# From how many missing days on a message appears under Repairs.
-MISSING_DATA_LIMIT = timedelta(days=2)
+# A message appears under Repairs when DEWA could not be read for this long.
+FETCH_FAILED_LIMIT = timedelta(days=2)
+# DEWA can be read but publishes nothing new: one or two days are normal.
+NOT_PUBLISHED_LIMIT = timedelta(days=5)
 ISSUES_URL = "https://github.com/nibormai/ha-dewa/issues"
