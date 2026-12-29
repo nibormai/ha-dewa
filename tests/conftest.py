@@ -44,6 +44,8 @@ class FakeDewa:
         self.month_requests = []
         self.logins = 0
         self.login_action_page = LOGIN_PAGE
+        self.pages_without_form = 0
+        self.login_page_loads = 0
         self.down = False
 
     async def handle(self, method, url, data):
@@ -58,6 +60,9 @@ class FakeDewa:
             text = dashboard(self.accounts) if ok else LOGIN_PAGE
             return AiohttpClientMockResponse(method, url, text=text)
         if path.endswith("/my-account/login"):
+            self.login_page_loads += 1
+            if self.login_page_loads <= self.pages_without_form:
+                return AiohttpClientMockResponse(method, url, text="<html></html>")
             return AiohttpClientMockResponse(method, url, text=self.login_action_page)
         if path.endswith("/dashboard"):
             return AiohttpClientMockResponse(
@@ -92,6 +97,7 @@ def dewa(aioclient_mock, monkeypatch):
     aioclient_mock.get(pattern, side_effect=fake.handle)
     aioclient_mock.post(pattern, side_effect=fake.handle)
     monkeypatch.setattr("custom_components.dewa.coordinator._REQUEST_PAUSE", 0)
+    monkeypatch.setattr("custom_components.dewa.api.LOGIN_PAGE_PAUSE", 0)
     return fake
 
 

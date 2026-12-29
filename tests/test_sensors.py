@@ -362,3 +362,20 @@ async def test_button_when_dewa_fails(hass, dewa, entry, freezer):
     freezer.move_to(NOW + timedelta(days=1, hours=2))
     assert await press(hass) == "password_rejected"
     assert dewa.logins == 2
+
+async def test_login_page_without_form_is_loaded_again(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    dewa.pages_without_form = 2
+    await setup(hass, entry)
+    assert (dewa.login_page_loads, dewa.logins) == (3, 1)
+    assert value(hass, "status") == "up_to_date"
+
+
+async def test_login_page_never_has_a_form(hass, dewa, entry, freezer):
+    freezer.move_to(NOW)
+    fill(dewa)
+    dewa.pages_without_form = 99
+    await setup(hass, entry)
+    assert (dewa.login_page_loads, dewa.logins) == (3, 0)
+    assert value(hass, "status") == "fetch_failed"
