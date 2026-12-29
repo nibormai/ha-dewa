@@ -65,6 +65,7 @@ Use these on your own dashboards and in automations.
 | Electricity / Water last month | Sum of the calendar month before that |
 | Electricity / Water total | Sum of all stored days since you moved in |
 | Data up to | Newest day for which both electricity and water are available |
+| Status | Up to date, waiting for DEWA, or last fetch failed |
 | Fetch missing data (button) | Reads missing values right away, see below |
 
 - On the first day of a month, "this month" still shows the full previous month, because "yesterday" belongs to it.
@@ -86,8 +87,12 @@ Use these on your own dashboards and in automations.
 Home Assistant shows a message under **Settings → System → Repairs**:
 
 - **Password rejected:** you are asked to sign in again. Your stored values are kept.
-- **"DEWA: no new data":** two or more days are missing, for example because DEWA changed its website. The message
-  names the last day with data and disappears by itself as soon as data arrives again.
+- **"DEWA: website cannot be read":** reading has failed for two days or more, for example because DEWA changed its
+  website.
+- **"DEWA has not published new data for days":** signing in works, but DEWA has published nothing new for five days.
+
+The last two messages disappear by themselves. If DEWA is only a day or two late, there is no message: the sensor
+**Status** then shows "Waiting for new data from DEWA", and the missing days are added as soon as they are available.
 
 ## Privacy
 
